@@ -1,6 +1,52 @@
-[package]
-name = "master-recovery"
-version = "0.1.0"
-edition = "2024"
+[workspace]
+resolver = "2"
+members = [
+    "crates/gp-types",
+    "crates/gp-crypto",
+    "crates/gp-wire",
+    "crates/gp-core",
+    "crates/gp-storage",
+    "crates/gp-transport",
+    "crates/gp-sim",
+    "crates/gp-ipc",
+    "crates/gp-gui-sim",
+    "crates/gp-cli",
+]
 
-[dependencies]
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+gp-types = { path = "crates/gp-types" }
+gp-crypto = { path = "crates/gp-crypto" }
+gp-wire = { path = "crates/gp-wire" }
+gp-core = { path = "crates/gp-core" }
+gp-storage = { path = "crates/gp-storage" }
+gp-transport = { path = "crates/gp-transport" }
+gp-sim = { path = "crates/gp-sim" }
+gp-ipc = { path = "crates/gp-ipc" }
+gp-gui-sim = { path = "crates/gp-gui-sim" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+# --- cryptography (only gp-crypto may depend on these) ---
+chacha20poly1305 = "0.11"
+ed25519-dalek = "3"
+hkdf = "0.13"
+sha2 = "0.11"
+x-wing = "0.1"
+kem = "0.3"
+sharks = "0.5"
+reed-solomon-erasure = "6"
+rand = "0.8"
+rand_chacha = "0.3"
+zeroize = { version = "1", features = ["zeroize_derive"] }
+
+[profile.release]
+opt-level = 2

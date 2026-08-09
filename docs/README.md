@@ -55,4 +55,7 @@ The project does not claim perfect anonymity or full size hiding.
 - No drand security-critical timelock.
 - Signer signatures remain Ed25519 for the hackathon path and are therefore not post-quantum.
 - The requested X25519 + Streamlined NTRU Prime hybrid must not be implemented with a custom combiner.
+  As built, that exact pair had no reviewed combiner with a maintained Rust implementation, so the
+  implementation ships X-Wing (X25519 + ML-KEM-768) instead and reports the deviation. See
+  `../BLOCKERS.md` §1.
 - The anonymity transport is simulated for the hackathon.

@@ -1,1 +1,3 @@
 /target
+/gp-store
+*.trace.json

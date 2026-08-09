@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guardian Protocol — simulator</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --panel2: #1b232d; --line: #2a3441;
+    --ink: #e6edf3; --dim: #8b98a5; --faint: #5a6673;
+    --owner: #d29922; --signer: #58a6ff; --guardian: #3fb950; --mix: #a371f7;
+    --recovery: #f778ba; --store: #79c0ff; --bad: #f85149; --good: #3fb950;
+    --warn: #d29922;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 13px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+  header {
+    padding: 10px 16px; border-bottom: 1px solid var(--line);
+    display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  header .sub { color: var(--dim); font-size: 12px; }
+  .banner {
+    margin: 0; padding: 7px 16px; background: #2d1e00; color: #f0c674;
+    border-bottom: 1px solid var(--line); font-size: 12px;
+  }
+  .banner b { color: #ffd479; }
+
+  main { display: grid; grid-template-columns: 260px 1fr 400px; height: calc(100vh - 92px); }
+  @media (max-width: 1200px) { main { grid-template-columns: 1fr; height: auto; } }
+
+  .col { overflow-y: auto; padding: 12px; }
+  .col + .col { border-left: 1px solid var(--line); }
+
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+       color: var(--dim); margin: 16px 0 8px; font-weight: 600; }
+  h2:first-child { margin-top: 0; }
+
+  button {
+    font: inherit; color: var(--ink); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px;
+    cursor: pointer;
+  }
+  button:hover { background: #232c38; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  button.primary:hover { background: #2f7ff5; }
+  button.on { background: #1f6feb; border-color: #388bfd; }
+  button:disabled { opacity: .45; cursor: default; }
+
+  .scenario { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
+  .scenario .t { font-weight: 600; }
+  .scenario .d { color: var(--dim); font-size: 11.5px; }
+
+  label.field { display: block; margin-bottom: 9px; }
+  label.field span { display: flex; justify-content: space-between; color: var(--dim); }
+  label.field input[type=range] { width: 100%; accent-color: #1f6feb; }
+  label.field input[type=number], label.field input[type=text], label.field select {
+    width: 100%; background: var(--panel2); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; font: inherit;
+  }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1; }
+
+  #stage { position: relative; }
+  svg { width: 100%; height: 560px; display: block; }
+  .node rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+  .node text { font-size: 11px; fill: var(--ink); }
+  .node .sub { font-size: 9.5px; fill: var(--dim); }
+  .node.active rect { stroke-width: 2; }
+  .edge { stroke: #202a35; stroke-width: 1; }
+
+  .transport { color: var(--dim); font-size: 12px; padding: 6px 0; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { padding: 4px 9px; font-size: 12px; }
+  .pane { display: none; }
+  .pane.on { display: block; }
+
+  .log { font-size: 11.5px; }
+  .log div { padding: 3px 0; border-bottom: 1px solid #1a222c; display: flex; gap: 8px; }
+  .log .ts { color: var(--faint); flex: 0 0 52px; text-align: right; }
+  .log .who { flex: 0 0 92px; color: var(--dim); }
+  .log .msg { flex: 1; }
+  .log .r .msg { color: var(--bad); }
+  .log .ok .msg { color: var(--good); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #1a222c;
+           vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; }
+  td.yes { color: var(--bad); }
+  td.no { color: var(--good); }
+
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12px; }
+  .kv dt { color: var(--dim); }
+  .kv dd { margin: 0; }
+
+  .note { background: var(--panel2); border: 1px solid var(--line);
+          border-left: 3px solid var(--warn); border-radius: 5px;
+          padding: 8px 10px; color: var(--dim); font-size: 11.5px; margin: 8px 0; }
+  .note.bad { border-left-color: var(--bad); }
+  .note.good { border-left-color: var(--good); }
+
+  .bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #1f6feb; }
+
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 10px;
+          font-size: 11px; border: 1px solid var(--line); background: var(--panel2); }
+  .pill.good { color: var(--good); border-color: #1c5c2c; }
+  .pill.bad { color: var(--bad); border-color: #6b2020; }
+  .pill.warn { color: var(--warn); border-color: #6b5320; }
+
+  #timeline { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+  #timeline input[type=range] { flex: 1; accent-color: #f778ba; }
+  #clock { font-variant-numeric: tabular-nums; color: var(--dim); flex: 0 0 auto; }
+  .muted { color: var(--dim); }
+  .small { font-size: 11.5px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Guardian Protocol</h1>
+  <span class="sub">metadata-resistant, post-quantum-skewed decentralized secret recovery — deterministic simulator</span>
+</header>
+<p class="banner" id="banner">loading…</p>
+
+<main>
+  <!-- ------------------------------------------------ controls -->
+  <div class="col">
+    <h2>Demo legs</h2>
+    <div id="scenarios"></div>
+
+    <h2>Replay</h2>
+    <label class="field"><span>Seed</span>
+      <input type="number" id="seed" value="20260808"></label>
+    <div class="row">
+      <button id="run" class="primary">Run</button>
+      <button id="rerun">Replay seed</button>
+    </div>
+    <p class="small muted" style="margin:8px 0 0">
+      Every run is a pure function of these controls. The same seed always
+      produces the same trace, byte for byte.</p>
+
+    <h2>Thresholds</h2>
+    <label class="field"><span>Signers <b id="l-sc">3</b></span>
+      <input type="range" id="sc" min="2" max="7" value="3"></label>
+    <label class="field"><span>Signer threshold <b id="l-st">2</b></span>
+      <input type="range" id="st" min="1" max="7" value="2"></label>
+    <label class="field"><span>Cancellation threshold <b id="l-ct">2</b></span>
+      <input type="range" id="ct" min="1" max="7" value="2"></label>
+    <label class="field"><span>Guardians <b id="l-gc">8</b></span>
+      <input type="range" id="gc" min="3" max="12" value="8"></label>
+    <label class="field"><span>Guardian threshold <b id="l-gt">5</b></span>
+      <input type="range" id="gt" min="2" max="12" value="5"></label>
+
+    <h2>Delay</h2>
+    <label class="field"><span>Compressed delay <b id="l-delay">3.0 s</b></span>
+      <input type="range" id="delay" min="500" max="12000" step="500" value="3000"></label>
+    <p class="small muted" style="margin:0">Stands for a 24-hour production minimum.</p>
+
+    <h2>Network</h2>
+    <label class="field"><span>Metadata mode</span>
+      <select id="mode">
+        <option value="Off">OFF — baseline, no anonymity claim</option>
+        <option value="Basic">BASIC — multi-hop, rotating mailboxes</option>
+        <option value="Strong" selected>STRONG — bucketed cells + cover traffic</option>
+      </select></label>
+    <label class="field"><span>Mix nodes <b id="l-mix">4</b></span>
+      <input type="range" id="mix" min="1" max="6" value="4"></label>
+    <label class="field"><span>Cover cells / epoch <b id="l-cover">4</b></span>
+      <input type="range" id="cover" min="0" max="8" value="4"></label>
+    <label class="field"><span>Base latency <b id="l-lat">40 ms</b></span>
+      <input type="range" id="lat" min="5" max="200" step="5" value="40"></label>
+    <label class="field"><span>Packet loss <b id="l-loss">0 %</b></span>
+      <input type="range" id="loss" min="0" max="40" value="0"></label>
+    <label class="field"><span>Duplication <b id="l-dup">0 %</b></span>
+      <input type="range" id="dup" min="0" max="40" value="0"></label>
+    <label class="field"><span>Mix drops <b id="l-mixdrop">0 %</b></span>
+      <input type="range" id="mixdrop" min="0" max="40" value="0"></label>
+
+    <h2>Adversaries</h2>
+    <label class="field"><span>Offline signers (comma-separated)</span>
+      <input type="text" id="offsign" value="2"></label>
+    <label class="field"><span>Offline guardians</span>
+      <input type="text" id="offguard" value=""></label>
+    <label class="field"><span>Guardian 1 behaviour</span>
+      <select id="g1">
+        <option value="Honest">honest</option>
+        <option value="CorruptFragment">corrupts its fragment</option>
+        <option value="CorruptDekShare">corrupts its DEK share</option>
+        <option value="ForgeSignature">forges its signature</option>
+        <option value="WithholdRelease">withholds its release</option>
+        <option value="IgnoresDelay">ignores its own delay</option>
+      </select></label>
+    <label class="field"><span>Cancel at (ms, blank = never)</span>
+      <input type="text" id="cancelat" value=""></label>
+    <label class="field"><span>Cancelling signers</span>
+      <input type="text" id="cancelby" value="0,1"></label>
+    <label class="field"><span>Secret</span>
+      <input type="text" id="secret" value="correct horse battery staple - master key backup"></label>
+  </div>
+
+  <!-- ------------------------------------------------ stage -->
+  <div class="col">
+    <div id="stage">
+      <svg id="canvas" viewBox="0 0 1100 560" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+
+    <div id="timeline">
+      <button id="play">▶</button>
+      <button id="step">Step</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0">
+      <span id="clock" class="mono">0.00 s</span>
+      <select id="speed" style="flex:0 0 auto;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+      </select>
+    </div>
+
+    <div class="transport">
+      <button id="viewtoggle" class="on">Kernel view</button>
+      <span id="viewnote" class="muted"></span>
+    </div>
+
+    <h2>Recovery state</h2>
+    <div id="states" class="row" style="gap:4px"></div>
+
+    <h2>Run summary</h2>
+    <dl class="kv" id="summary"></dl>
+  </div>
+
+  <!-- ------------------------------------------------ inspector -->
+  <div class="col">
+    <div class="tabs">
+      <button data-pane="log" class="on">Log</button>
+      <button data-pane="crypto">Crypto</button>
+      <button data-pane="observer">Observer</button>
+      <button data-pane="knows">Who knows what</button>
+      <button data-pane="card">Recovery Card</button>
+      <button data-pane="about">Scope</button>
+    </div>
+
+    <div class="pane on" id="pane-log"><div class="log" id="log"></div></div>
+
+    <div class="pane" id="pane-crypto">
+      <p class="small muted">Cryptographic objects as they are built and taken apart.
+         Everything below the line happens only on the owner device or only on the
+         recovery device.</p>
+      <div class="log" id="crypto"></div>
+    </div>
+
+    <div class="pane" id="pane-observer">
+      <div id="observer"></div>
+    </div>
+
+    <div class="pane" id="pane-knows">
+      <p class="small muted">What each party inherently learns. Nothing here claims a
+         party is blind to something it can plainly see.</p>
+      <div id="knows"></div>
+    </div>
+
+    <div class="pane" id="pane-card">
+      <div id="card"></div>
+    </div>
+
+    <div class="pane" id="pane-about">
+      <div id="about"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+const KIND_COLOR = {
+  Deposit: "#d29922", Enroll: "#d29922", Capsule: "#79c0ff",
+  Request: "#58a6ff", Approval: "#58a6ff", Begin: "#a371f7",
+  Cancel: "#f85149", ReleaseRequest: "#58a6ff", ReleaseVote: "#58a6ff",
+  Release: "#a371f7", Contribution: "#3fb950", Cover: "#39424e",
+};
+const KIND_COLORS_FALLBACK = "#8b98a5";
+const NODE_COLOR = {
+  OwnerClient: "var(--owner)", Signer: "var(--signer)", Guardian: "var(--guardian)",
+  MixNode: "var(--mix)", RecoveryClient: "var(--recovery)", ConfigStore: "var(--store)",
+};
+const FLIGHT = 260;              // virtual ms a packet takes to cross a link
+const MAX_COVER_DRAWN = 2500;    // rendering budget; statistics always use all cells
+
+const S = {
+  trace: null, info: null, playing: false, t: 0, speed: 1,
+  kernelView: true, packets: [], coverKeep: new Set(), applied: 0,
+  nodeState: {}, logRows: [], cryptoRows: [], lastFrame: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+const fmt = (ms) => (ms / 1000).toFixed(2) + " s";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------------------------------------------------------------- transport
+let nextId = 1;
+async function ipc(body) {
+  const res = await fetch("/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ipc_version: 1, id: nextId++, body }),
+  });
+  const env = await res.json();
+  return env.body;
+}
+
+// ---------------------------------------------------------------- controls
+const sliders = [
+  ["sc", "l-sc", (v) => v], ["st", "l-st", (v) => v], ["ct", "l-ct", (v) => v],
+  ["gc", "l-gc", (v) => v], ["gt", "l-gt", (v) => v],
+  ["delay", "l-delay", (v) => (v / 1000).toFixed(1) + " s"],
+  ["mix", "l-mix", (v) => v], ["cover", "l-cover", (v) => v],
+  ["lat", "l-lat", (v) => v + " ms"], ["loss", "l-loss", (v) => v + " %"],
+  ["dup", "l-dup", (v) => v + " %"], ["mixdrop", "l-mixdrop", (v) => v + " %"],
+];
+for (const [id, label, f] of sliders) {
+  const el = $(id);
+  const sync = () => { $(label).textContent = f(+el.value); };
+  el.addEventListener("input", sync); sync();
+}
+
+function parseList(text) {
+  return String(text).split(",").map((s) => s.trim()).filter((s) => s.length)
+    .map((s) => parseInt(s, 10)).filter((n) => Number.isFinite(n));
+}
+
+function buildConfig() {
+  const cfg = structuredClone(S.defaultConfig);
+  cfg.seed = +$("seed").value;
+  cfg.thresholds = {
+    signer_count: +$("sc").value,
+    signer_threshold: Math.min(+$("st").value, +$("sc").value),
+    cancellation_threshold: Math.min(+$("ct").value, +$("sc").value),
+    guardian_count: +$("gc").value,
+    guardian_threshold: Math.min(+$("gt").value, +$("gc").value),
+  };
+  cfg.delay_ms = +$("delay").value;
+  cfg.metadata_mode = $("mode").value;
+  cfg.mix_node_count = +$("mix").value;
+  cfg.cover_cells_per_epoch = +$("cover").value;
+  cfg.base_latency_ms = +$("lat").value;
+  cfg.loss_percent = +$("loss").value;
+  cfg.duplication_percent = +$("dup").value;
+  cfg.mix_drop_percent = +$("mixdrop").value;
+  cfg.offline_signers = parseList($("offsign").value);
+  cfg.offline_guardians = parseList($("offguard").value);
+  // Pair list, not an object: integer map keys do not survive JSON.
+  cfg.guardian_behaviors = [];
+  if ($("g1").value !== "Honest") cfg.guardian_behaviors.push([1, $("g1").value]);
+  const at = String($("cancelat").value).trim();
+  cfg.cancel_at_ms = at.length ? parseInt(at, 10) : null;
+  cfg.cancelling_signers = parseList($("cancelby").value);
+  cfg.secret = Array.from(new TextEncoder().encode($("secret").value));
+  return cfg;
+}
+
+function applyConfigToControls(cfg) {
+  $("seed").value = cfg.seed;
+  $("sc").value = cfg.thresholds.signer_count;
+  $("st").value = cfg.thresholds.signer_threshold;
+  $("ct").value = cfg.thresholds.cancellation_threshold;
+  $("gc").value = cfg.thresholds.guardian_count;
+  $("gt").value = cfg.thresholds.guardian_threshold;
+  $("delay").value = cfg.delay_ms;
+  $("mode").value = cfg.metadata_mode;
+  $("mix").value = cfg.mix_node_count;
+  $("cover").value = cfg.cover_cells_per_epoch;
+  $("lat").value = cfg.base_latency_ms;
+  $("loss").value = cfg.loss_percent;
+  $("dup").value = cfg.duplication_percent;
+  $("mixdrop").value = cfg.mix_drop_percent;
+  $("offsign").value = cfg.offline_signers.join(",");
+  $("offguard").value = cfg.offline_guardians.join(",");
+  const g1 = (cfg.guardian_behaviors || []).find((p) => p[0] === 1);
+  $("g1").value = g1 ? g1[1] : "Honest";
+  $("cancelat").value = cfg.cancel_at_ms == null ? "" : cfg.cancel_at_ms;
+  $("cancelby").value = cfg.cancelling_signers.join(",");
+  $("secret").value = new TextDecoder().decode(new Uint8Array(cfg.secret || []));
+  for (const [id, label, f] of sliders) $(label).textContent = f(+$(id).value);
+}
+
+// ---------------------------------------------------------------- running
+async function runConfig(cfg) {
+  $("run").disabled = true; $("run").textContent = "Running…";
+  const body = await ipc({ command: "run", config: cfg });
+  $("run").disabled = false; $("run").textContent = "Run";
+  if (body.response === "error") { alert(body.message); return; }
+  loadTrace(body);
+}
+
+async function runScenario(name) {
+  const body = await ipc({ command: "run_scenario", name, seed: +$("seed").value });
+  if (body.response === "error") { alert(body.message); return; }
+  loadTrace(body);
+  applyConfigToControls(body.config);
+}
+
+function loadTrace(trace) {
+  S.trace = trace;
+  S.packets = trace.events.filter((e) => e.type === "Packet" && !e.dropped);
+  // Rendering budget: keep every real cell, sample cover evenly. Statistics in
+  // the observer panel are computed over all cells, server-side.
+  const cover = S.packets.filter((p) => !p.real);
+  S.coverKeep = new Set();
+  const stride = Math.max(1, Math.ceil(cover.length / MAX_COVER_DRAWN));
+  cover.forEach((p, i) => { if (i % stride === 0) S.coverKeep.add(p.packet_id + ":" + p.t); });
+  S.duration = Math.max(1, trace.events.length ? trace.events[trace.events.length - 1].t : 1);
+  $("scrub").max = S.duration;
+  seek(0);
+  drawStatic();
+  renderSummary();
+  renderObserver();
+  renderKnowledge();
+  renderCard();
+  S.playing = true; $("play").textContent = "❚❚";
+}
+
+// ---------------------------------------------------------------- timeline
+function seek(t) {
+  S.t = t;
+  S.applied = 0;
+  S.nodeState = {};
+  S.logRows = [];
+  S.cryptoRows = [];
+  advanceTo(t);
+  renderLog(); renderCrypto(); renderStates();
+}
+
+function advanceTo(t) {
+  const ev = S.trace.events;
+  while (S.applied < ev.length && ev[S.applied].t <= t) {
+    apply(ev[S.applied]); S.applied++;
+  }
+}
+
+function apply(e) {
+  switch (e.type) {
+    case "State":
+      S.nodeState[key(e.actor)] = e.state;
+      S.logRows.push({ t: e.t, who: "recovery", msg: "state → " + e.state, cls: "ok" });
+      break;
+    case "Slot":
+      S.nodeState[key(e.actor)] = e.state;
+      S.logRows.push({ t: e.t, who: label(e.actor), msg: e.state + " — " + e.detail,
+                       cls: e.state === "Refused" || e.state === "Cancelled" ? "r" : "" });
+      break;
+    case "Log":
+      S.logRows.push({ t: e.t, who: label(e.actor), msg: e.text, cls: "" });
+      break;
+    case "Rejected":
+      S.logRows.push({ t: e.t, who: "recovery",
+        msg: "guardian " + e.guardian_index + " rejected — " + e.reason, cls: "r" });
+      break;
+    case "Crypto":
+      S.cryptoRows.push({ t: e.t, step: e.step, detail: e.detail });
+      break;
+    case "Recovered":
+      S.logRows.push({ t: e.t, who: "recovery",
+        msg: (e.matches_original ? "secret recovered locally: " : "MISMATCH: ") + e.preview,
+        cls: e.matches_original ? "ok" : "r" });
+      break;
+  }
+}
+
+const key = (a) => a.kind + "-" + a.index;
+const label = (a) => key(a);
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!S.trace) return;
+  const dt = S.lastFrame ? Math.min(120, now - S.lastFrame) : 0;
+  S.lastFrame = now;
+  if (S.playing) {
+    const next = S.t + dt * S.speed;
+    if (next >= S.duration) { S.t = S.duration; S.playing = false; $("play").textContent = "▶"; }
+    else S.t = next;
+    advanceTo(S.t);
+    renderLog(); renderCrypto(); renderStates();
+    $("scrub").value = S.t;
+  }
+  $("clock").textContent = fmt(S.t);
+  drawPackets();
+}
+requestAnimationFrame(frame);
+
+$("play").onclick = () => {
+  if (!S.trace) return;
+  if (S.t >= S.duration) seek(0);
+  S.playing = !S.playing;
+  $("play").textContent = S.playing ? "❚❚" : "▶";
+};
+$("step").onclick = () => { S.playing = false; $("play").textContent = "▶";
+  S.t = Math.min(S.duration, S.t + 250); advanceTo(S.t);
+  renderLog(); renderCrypto(); renderStates(); $("scrub").value = S.t; };
+$("scrub").oninput = (e) => { S.playing = false; $("play").textContent = "▶"; seek(+e.target.value); };
+$("speed").onchange = (e) => { S.speed = +e.target.value; };
+$("viewtoggle").onclick = () => {
+  S.kernelView = !S.kernelView;
+  $("viewtoggle").textContent = S.kernelView ? "Kernel view" : "Observer view";
+  $("viewtoggle").classList.toggle("on", S.kernelView);
+  $("viewnote").textContent = S.kernelView
+    ? "the simulator's privileged view: cover traffic is dimmed, real traffic is coloured by message type"
+    : "what a passive observer measures: every cell looks the same — same shape, same bucket, same format";
+};
+$("viewtoggle").onclick();
+
+// ---------------------------------------------------------------- drawing
+const SVG = "http://www.w3.org/2000/svg";
+let nodePos = {};
+
+function drawStatic() {
+  const svg = $("canvas");
+  svg.innerHTML = "";
+  nodePos = {};
+  const g = document.createElementNS(SVG, "g");
+  svg.appendChild(g);
+
+  for (const a of S.trace.actors) nodePos[key(a.id)] = { x: a.x, y: a.y, kind: a.kind };
+
+  // Faint edges: every actor to every mix node, plus the direct spine.
+  const mixes = S.trace.actors.filter((a) => a.kind === "MixNode");
+  const edges = document.createElementNS(SVG, "g");
+  g.appendChild(edges);
+  for (const a of S.trace.actors) {
+    if (a.kind === "MixNode") continue;
+    for (const m of mixes) {
+      const l = document.createElementNS(SVG, "line");
+      l.setAttribute("x1", a.x); l.setAttribute("y1", a.y);
+      l.setAttribute("x2", m.x); l.setAttribute("y2", m.y);
+      l.setAttribute("class", "edge");
+      edges.appendChild(l);
+    }
+  }
+
+  const nodes = document.createElementNS(SVG, "g");
+  g.appendChild(nodes);
+  for (const a of S.trace.actors) {
+    const grp = document.createElementNS(SVG, "g");
+    grp.setAttribute("class", "node");
+    grp.setAttribute("id", "n-" + key(a.id));
+    const w = 116, h = 34;
+    const r = document.createElementNS(SVG, "rect");
+    r.setAttribute("x", a.x - w / 2); r.setAttribute("y", a.y - h / 2);
+    r.setAttribute("width", w); r.setAttribute("height", h);
+    r.setAttribute("rx", 7);
+    r.setAttribute("stroke", NODE_COLOR[a.kind] || "var(--line)");
+    grp.appendChild(r);
+    const t = document.createElementNS(SVG, "text");
+    t.setAttribute("x", a.x); t.setAttribute("y", a.y - 1);
+    t.setAttribute("text-anchor", "middle");
+    t.textContent = a.label;
+    grp.appendChild(t);
+    const s = document.createElementNS(SVG, "text");
+    s.setAttribute("x", a.x); s.setAttribute("y", a.y + 11);
+    s.setAttribute("text-anchor", "middle");
+    s.setAttribute("class", "sub");
+    s.setAttribute("id", "s-" + key(a.id));
+    grp.appendChild(s);
+    nodes.appendChild(grp);
+  }
+
+  const layer = document.createElementNS(SVG, "g");
+  layer.setAttribute("id", "packets");
+  g.appendChild(layer);
+}
+
+function drawPackets() {
+  const layer = $("packets");
+  if (!layer) return;
+  layer.innerHTML = "";
+  const t = S.t;
+  for (const p of S.packets) {
+    if (p.t > t || p.t + FLIGHT < t) continue;
+    if (!p.real && !S.coverKeep.has(p.packet_id + ":" + p.t)) continue;
+    const from = nodePos[key(p.from)], to = nodePos[key(p.to)];
+    if (!from || !to) continue;
+    const k = (t - p.t) / FLIGHT;
+    const c = document.createElementNS(SVG, "circle");
+    c.setAttribute("cx", from.x + (to.x - from.x) * k);
+    c.setAttribute("cy", from.y + (to.y - from.y) * k);
+    if (S.kernelView) {
+      c.setAttribute("r", p.real ? 4 : 2);
+      c.setAttribute("fill", p.real ? (KIND_COLOR[p.kind] || KIND_COLORS_FALLBACK) : KIND_COLOR.Cover);
+      c.setAttribute("opacity", p.real ? 1 : 0.5);
+    } else {
+      // Observer view: identical rendering for every cell, because that is
+      // exactly how much the observer can tell them apart.
+      c.setAttribute("r", 3);
+      c.setAttribute("fill", "#6e7b8b");
+      c.setAttribute("opacity", 0.8);
+    }
+    layer.appendChild(c);
+  }
+}
+
+function renderStates() {
+  for (const a of S.trace.actors) {
+    const el = document.getElementById("s-" + key(a.id));
+    if (el) el.textContent = S.nodeState[key(a.id)] || "";
+    const n = document.getElementById("n-" + key(a.id));
+    if (n) n.classList.toggle("active", !!S.nodeState[key(a.id)]);
+  }
+  const order = ["Created", "AwaitingApprovals", "Authorized", "DelayPending",
+                 "Releasing", "Completed", "Cancelled", "Expired"];
+  const cur = S.nodeState["RecoveryClient-0"] || "Created";
+  $("states").innerHTML = order.map((s) => {
+    const on = s === cur;
+    const cls = on ? (s === "Cancelled" || s === "Expired" ? "pill bad"
+                    : s === "Completed" ? "pill good" : "pill warn") : "pill";
+    return `<span class="${cls}" style="${on ? "" : "opacity:.4"}">${s}</span>`;
+  }).join(" ");
+}
+
+function renderLog() {
+  const rows = S.logRows.slice(-260).map((r) =>
+    `<div class="${r.cls}"><span class="ts mono">${(r.t / 1000).toFixed(2)}</span>` +
+    `<span class="who mono">${esc(r.who)}</span><span class="msg">${esc(r.msg)}</span></div>`);
+  const el = $("log");
+  el.innerHTML = rows.join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderCrypto() {
+  $("crypto").innerHTML = S.cryptoRows.map((r) =>
+    `<div><span class="ts mono">${(r.t / 1000).toFixed(2)}</span>` +
+    `<span class="msg"><b>${esc(r.step)}</b><br><span class="muted">${esc(r.detail)}</span></span></div>`
+  ).join("");
+}
+
+function renderSummary() {
+  const s = S.trace.summary;
+  const rows = [
+    ["seed", s.seed],
+    ["final state", s.final_state],
+    ["secret recovered", s.recovered ? (s.secret_matches
+        ? '<span class="pill good">yes, byte-identical</span>'
+        : '<span class="pill bad">reconstructed but different</span>')
+      : '<span class="pill bad">no</span>'],
+    ["signer approvals", s.signer_approvals + " of " + S.trace.config.thresholds.signer_count],
+    ["valid guardian contributions",
+      s.valid_guardian_contributions + " of " + S.trace.config.thresholds.guardian_threshold + " needed"],
+    ["rejected guardians", s.rejected_guardians.length ? s.rejected_guardians.join(", ") : "none"],
+    ["delay enforced", fmt(s.delay_ms) + " (stands for " +
+      (s.delay_represents_ms / 3600000).toFixed(0) + " h in production)"],
+    ["simulated duration", fmt(s.wall_ms)],
+  ];
+  $("summary").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") +
+    s.notes.map((n) => `<dt></dt><dd class="muted small">${esc(n)}</dd>`).join("");
+}
+
+function renderObserver() {
+  const o = S.trace.observer;
+  const hidden = o.real_classes - o.distinguishable_real_classes;
+  const pct = o.real_classes ? Math.round(100 * hidden / o.real_classes) : 0;
+  const buckets = Object.entries(o.bucket_histogram)
+    .sort((a, b) => (+a[0]) - (+b[0]));
+  const links = Object.entries(o.cells_per_link)
+    .sort((a, b) => b[1] - a[1]).slice(0, 12);
+
+  $("observer").innerHTML = `
+    <h2 style="margin-top:0">Mode ${esc(o.mode)}</h2>
+    <div class="note ${o.can_trivially_isolate_real_flow ? "bad" : "good"}">
+      ${o.can_trivially_isolate_real_flow
+        ? "There is no cover traffic in this mode, so <b>every observed cell is a real one</b>. " +
+          "An observer isolates the recovery flow without doing any work."
+        : "Cover traffic is present, so an observed cell is not evidence of a recovery."}
+    </div>
+
+    <h2>What the observer measured</h2>
+    <dl class="kv">
+      <dt>cells observed</dt><dd>${o.total_cells}</dd>
+      <dt>distinct mailbox ids</dt><dd>${o.distinct_mailbox_ids}</dd>
+      <dt>size buckets seen</dt><dd>${buckets.map(([b, n]) => `${b}B ×${n}`).join(", ")}</dd>
+    </dl>
+
+    <h2>How much stands out</h2>
+    <p class="small muted">The observer groups cells into (link, epoch) classes and reads
+      off a signature: cell count plus size buckets. A class carrying real traffic is a
+      problem only when its signature never occurs among classes carrying cover alone.</p>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <p class="small"><b>${hidden} of ${o.real_classes}</b> classes carrying real traffic
+      (${pct}%) have a signature that cover traffic also produces, so they do not stand out.
+      The remaining <b>${o.distinguishable_real_classes}</b> do — mostly protocol messages
+      too large for the buckets cover traffic imitates. Size leakage is explicitly out of scope.</p>
+
+    <h2>Privileged view — not available to the observer</h2>
+    <dl class="kv">
+      <dt>real cells</dt><dd>${o.real_cells_kernel_only}</dd>
+      <dt>cover cells</dt><dd>${o.cover_cells_kernel_only}</dd>
+    </dl>
+    <p class="small muted">The simulator kernel knows this because it drew the packets.
+      No relay, endpoint or observer view is ever handed this bit.</p>
+
+    <h2>Busiest links</h2>
+    <table><tr><th>link</th><th>cells</th></tr>
+      ${links.map(([l, n]) => `<tr><td class="mono">${esc(l)}</td><td>${n}</td></tr>`).join("")}
+    </table>
+
+    <h2>Remaining leakage in this mode</h2>
+    <div class="note">${esc(o.remaining_leakage)}</div>
+
+    <h2>Raw observations</h2>
+    <p class="small muted">${S.trace.observer_records_truncated
+      ? "Sampled for display; every statistic above is computed over all cells."
+      : "Complete."}</p>
+    <table><tr><th>t</th><th>link</th><th>bucket</th><th>epoch</th><th>mailbox</th></tr>
+      ${S.trace.observer_records.slice(0, 60).map((r) =>
+        `<tr><td class="mono">${(r.t / 1000).toFixed(2)}</td>` +
+        `<td class="mono">${esc(r.from)}→${esc(r.to)}</td>` +
+        `<td>${r.size_bucket}</td><td>${r.epoch}</td>` +
+        `<td class="mono">${esc(r.mailbox)}</td></tr>`).join("")}
+    </table>`;
+}
+
+function renderKnowledge() {
+  const cols = [
+    ["owner_identity", "owner identity"],
+    ["plaintext_secret", "plaintext secret"],
+    ["authorization_key_a", "authorization key A"],
+    ["dek", "DEK"],
+    ["guardian_roster", "guardian roster"],
+    ["knows_a_recovery_happened", "knows a recovery happened"],
+  ];
+  $("knows").innerHTML = "<table><tr><th>party</th>" +
+    cols.map(([, l]) => `<th>${l}</th>`).join("") + "</tr>" +
+    S.trace.knowledge.map((r) => "<tr><td><b>" + esc(r.party) + "</b></td>" +
+      cols.map(([k]) => {
+        const v = r[k];
+        const cls = /^yes/i.test(v) ? "yes" : /^no/i.test(v) ? "no" : "";
+        return `<td class="${cls}">${esc(v)}</td>`;
+      }).join("") + "</tr>").join("") + "</table>";
+}
+
+function renderCard() {
+  const c = S.trace.recovery_card;
+  $("card").innerHTML = `
+    <div class="note">${esc(S.trace.card_caveat)}</div>
+    <pre class="mono small" style="white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px">${
+      esc(JSON.stringify(c, null, 2))}</pre>
+    <h2>Not on the card</h2>
+    <ul class="small muted">
+      <li>no guardian roster, and no guardian mailbox handles</li>
+      <li>no share of A and no share of the DEK</li>
+      <li>no decryption key and no plaintext</li>
+      <li>no owner real-world identity — there is no public identity registry</li>
+    </ul>`;
+}
+
+function renderAbout() {
+  const i = S.info;
+  $("about").innerHTML = `
+    <h2 style="margin-top:0">Post-quantum status</h2>
+    <div class="note bad">${esc(i.pq_status)}</div>
+    <h2>Requested transport profile</h2>
+    <div class="note">${esc(i.transport_profile_note)}</div>
+    <h2>Crypto suite</h2>
+    <p class="mono small" style="word-break:break-all">${esc(i.crypto_suite)}</p>
+    <h2>What is real here</h2>
+    <ul class="small">
+      <li>Secret sharing, encryption, erasure coding, commitments, recipient
+          binding, the two-phase delay and the cancellation state machine are
+          real code running real primitives.</li>
+      <li>Final reconstruction happens only on the recovery client.</li>
+    </ul>
+    <h2>What is simulated</h2>
+    <ul class="small">
+      <li>The anonymity transport. Mixing, batching and cover traffic run inside
+          this simulator; this is not a deployed mixnet, and cells are not
+          onion-encrypted per hop.</li>
+      <li>The 24-hour delay is compressed. It is a guardian policy enforced on a
+          monotonic clock, not a trust-free cryptographic timelock.</li>
+    </ul>
+    <h2>Not claimed</h2>
+    <ul class="small muted">
+      <li>perfect anonymity, or information-theoretic metadata privacy</li>
+      <li>full size hiding</li>
+      <li>post-quantum security while signer signatures are Ed25519</li>
+      <li>metadata privacy against threshold collusion or an adversary that
+          controls every hop</li>
+      <li>availability against an adversary that can drop every route</li>
+    </ul>`;
+}
+
+// ---------------------------------------------------------------- tabs
+for (const b of document.querySelectorAll(".tabs button")) {
+  b.onclick = () => {
+    for (const o of document.querySelectorAll(".tabs button")) o.classList.remove("on");
+    for (const p of document.querySelectorAll(".pane")) p.classList.remove("on");
+    b.classList.add("on");
+    $("pane-" + b.dataset.pane).classList.add("on");
+  };
+}
+
+$("run").onclick = () => runConfig(buildConfig());
+$("rerun").onclick = () => { if (S.trace) runConfig(S.trace.config); };
+
+// ---------------------------------------------------------------- boot
+(async () => {
+  const info = await ipc({ command: "info" });
+  S.info = info;
+  $("banner").innerHTML = "<b>Honest scope:</b> " + esc(info.pq_status);
+  renderAbout();
+
+  $("scenarios").innerHTML = info.scenarios.map((s) =>
+    `<button class="scenario" data-name="${esc(s.name)}">` +
+    `<span class="t">${esc(s.title)}</span><br><span class="d">${esc(s.description)}</span></button>`
+  ).join("");
+  for (const b of document.querySelectorAll(".scenario")) {
+    b.onclick = () => runScenario(b.dataset.name);
+  }
+
+  // `Response::Config` is internally tagged, so the config fields sit at the
+  // top level next to `response`. Strip the tag before using it as a template.
+  const cfg = await ipc({ command: "default_config" });
+  delete cfg.response;
+  S.defaultConfig = cfg;
+  await runScenario("happy");
+})();
+</script>
+</body>
+</html>
