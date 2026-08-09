@@ -34,6 +34,10 @@ cargo run -p gp-cli -- recover --dir ./gp-store
 minimum delay; `recover` advances an explicit monotonic clock past it. Pass
 `--compressed-delay` for a demo-speed configuration.
 
+**[RUNBOOK.md](RUNBOOK.md)** walks through every command, what to click in the
+simulator, how to read the metadata numbers, and how to verify the scope claims
+yourself instead of taking this file's word for them.
+
 ---
 
 ## How it works
